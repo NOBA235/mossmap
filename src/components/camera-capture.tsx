@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,17 @@ export function CameraCapture({ onCapture, disabled }: CameraCaptureProps) {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!cameraActive || !stream || !video) return;
+
+    video.srcObject = stream;
+    void video.play().catch((err) => {
+      console.error(err);
+      setError("Camera preview could not start. You can still upload a photo.");
+    });
+  }, [cameraActive, stream]);
+
   const startCamera = useCallback(async () => {
     setError(null);
     setStarting(true);
@@ -26,12 +37,8 @@ export function CameraCapture({ onCapture, disabled }: CameraCaptureProps) {
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 1280 } },
         audio: false,
       });
-      setStream(media);
-      if (videoRef.current) {
-        videoRef.current.srcObject = media;
-        await videoRef.current.play();
-      }
       setCameraActive(true);
+      setStream(media);
     } catch (err) {
       console.error(err);
       setError("Camera access denied or unavailable. You can still upload a photo.");
@@ -49,6 +56,10 @@ export function CameraCapture({ onCapture, disabled }: CameraCaptureProps) {
   const takePhoto = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
+    if (!video.videoWidth || !video.videoHeight) {
+      setError("Camera is still warming up. Try again in a moment.");
+      return;
+    }
 
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
@@ -180,7 +191,6 @@ export function CameraCapture({ onCapture, disabled }: CameraCaptureProps) {
         ref={inputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         className="sr-only"
         onChange={handleFile}
         aria-label="Upload photo of moss or lichen"
